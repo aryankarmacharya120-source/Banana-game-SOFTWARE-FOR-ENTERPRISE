@@ -1,9 +1,9 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Navbar from './components/Navbar.jsx';
 import AuthPage from './pages/AuthPage.jsx';
-import Lobby from './pages/Lobby.jsx';
-import Game from './pages/Game.jsx';
+import Home from './pages/Home.jsx';
+import Play from './pages/Play.jsx';
 import Leaderboard from './pages/Leaderboard.jsx';
 
 function Protected({ children }) {
@@ -14,19 +14,21 @@ function Protected({ children }) {
 
 export default function App() {
   const { user } = useAuth();
+  const location = useLocation();
   return (
     <div className="app">
-      <div className="bg-glow bg-glow-1" />
-      <div className="bg-glow bg-glow-2" />
       {user && <Navbar />}
       <main className="container">
-        <Routes>
-          <Route path="/auth" element={user ? <Navigate to="/" replace /> : <AuthPage />} />
-          <Route path="/" element={<Protected><Lobby /></Protected>} />
-          <Route path="/room/:id" element={<Protected><Game /></Protected>} />
-          <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        {/* key = path: every page change remounts this wrapper and replays its fade-in animation */}
+        <div className="page" key={location.pathname}>
+          <Routes location={location}>
+            <Route path="/auth" element={user ? <Navigate to="/" replace /> : <AuthPage />} />
+            <Route path="/" element={<Protected><Home /></Protected>} />
+            <Route path="/play" element={<Protected><Play /></Protected>} />
+            <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
       </main>
     </div>
   );

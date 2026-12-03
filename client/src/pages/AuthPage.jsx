@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
+import BananaMark from '../components/BananaMark.jsx';
 
 export default function AuthPage() {
   const { login, register } = useAuth();
@@ -25,11 +26,14 @@ export default function AuthPage() {
   return (
     <div className="auth-page">
       <div className="hero">
-        <div className="hero-discs">
-          <span className="disc red" /><span className="disc yellow" /><span className="disc red" /><span className="disc yellow" />
-        </div>
-        <h1>Connect Arena</h1>
-        <p>Real-time Connect Four. Challenge players, climb the ladder, outsmart your opponent.</p>
+        <BananaMark />
+        <h1>Banana Arena</h1>
+        <p>Each puzzle hides a missing digit. Pick the right answer, keep your streak alive and climb the leaderboard.</p>
+        <ul className="rules">
+          <li>You get 3 lives per run</li>
+          <li>Correct answers score 10 points, plus a bonus for streaks</li>
+          <li>A wrong answer costs a life and resets your streak</li>
+        </ul>
       </div>
 
       <form className="card auth-card" onSubmit={submit}>
@@ -40,11 +44,11 @@ export default function AuthPage() {
 
         <label>
           Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. grandmaster_42" autoComplete="username" required />
+          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="3-16 letters, numbers or _" autoComplete="username" maxLength={16} required />
         </label>
         <label>
           Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" minLength={mode === 'register' ? 8 : undefined} maxLength={72} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
         </label>
 
         {error && <div className="error">{error}</div>}
