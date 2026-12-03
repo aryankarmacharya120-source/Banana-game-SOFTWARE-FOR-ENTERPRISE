@@ -6,3 +6,7 @@ export async function connectDB() {
   await mongoose.connect(env.mongoUri);
   console.log('[db] connected to MongoDB');
 }
+
+export async function disconnectDB() {
+  await mongoose.disconnect();
+}

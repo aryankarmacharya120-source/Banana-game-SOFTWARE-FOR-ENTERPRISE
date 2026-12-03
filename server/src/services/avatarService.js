@@ -2,11 +2,17 @@
  * INTEROPERABILITY
  * Avatars come from the third-party DiceBear web service (REST over HTTPS, returns SVG).
  * Our server acts as a proxy so the browser only talks to our origin (no CORS / CSP issues),
- * and we fall back to a locally generated SVG if the external service is unreachable.
+ * and we fall back to a locally generated SVG if the external service is unreachable or sends
+ * something that is not an SVG.
  */
-const cache = new Map();
+const DICEBEAR_URL = 'https://api.dicebear.com/9.x/bottts-neutral/svg';
 
-function fallbackSvg(seed) {
+/** Keeps only letters, digits, _ and -, at most 40 characters. Never empty. */
+export function sanitizeSeed(raw) {
+  return String(raw ?? '').replace(/[^\w-]/g, '').slice(0, 40) || 'guest';
+}
+
+export function fallbackSvg(seed) {
   let h = 0;
   for (const c of seed) h = (h * 31 + c.charCodeAt(0)) % 360;
   const letter = (seed[0] || '?').toUpperCase();
@@ -19,20 +25,48 @@ function fallbackSvg(seed) {
 </svg>`;
 }
 
-export async function getAvatar(req, res) {
-  const seed = String(req.params.seed || 'guest').slice(0, 40).replace(/[^\w-]/g, '');
-  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400');
+/**
+ * Creates an avatar source. `fetchImpl` is injectable for tests. The cache is bounded: seeds come
+ * from the URL, so an unbounded Map would let anyone grow the server's memory by asking for
+ * endless different seeds.
+ */
+export function createAvatarService({ fetchImpl = fetch, maxEntries = 500, timeoutMs = 3000 } = {}) {
+  const cache = new Map();
 
-  if (cache.has(seed)) return res.send(cache.get(seed));
-
-  try {
-    const url = `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(seed)}`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(3000) });
-    if (!resp.ok) throw new Error(`DiceBear responded ${resp.status}`);
-    const svg = await resp.text();
+  const remember = (seed, svg) => {
+    if (cache.size >= maxEntries) cache.delete(cache.keys().next().value); // evict the oldest
     cache.set(seed, svg);
-    return res.send(svg);
-  } catch {
-    return res.send(fallbackSvg(seed));
+  };
+
+  /** Returns { svg, source } where source is 'cache', 'dicebear' or 'fallback'. */
+  async function getSvg(rawSeed) {
+    const seed = sanitizeSeed(rawSeed);
+    if (cache.has(seed)) return { svg: cache.get(seed), source: 'cache' };
+    try {
+      const res = await fetchImpl(`${DICEBEAR_URL}?seed=${encodeURIComponent(seed)}`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new Error(`DiceBear responded ${res.status}`);
+      const svg = await res.text();
+      // Never forward unexpected third-party content.
+      if (!svg.trimStart().startsWith('<svg')) throw new Error('response is not an SVG');
+      remember(seed, svg);
+      return { svg, source: 'dicebear' };
+    } catch {
+      return { svg: fallbackSvg(seed), source: 'fallback' };
+    }
   }
+
+  return { getSvg, size: () => cache.size };
+}
+
+const defaultService = createAvatarService();
+
+export async function getAvatar(req, res) {
+  const { svg } = await defaultService.getSvg(req.params.seed);
+  res
+    .type('image/svg+xml')
+    .set('Cache-Control', 'public, max-age=86400')
+    // If someone opens the avatar URL directly, this stops any script inside the SVG from running
+    // on our origin. (Inside an <img> tag scripts never run anyway.)
+    .set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+    .send(svg);
 }
